@@ -185,7 +185,19 @@ function renderHistory() {
         populate(item);
         showView("editor");
       });
-      card.append(copy, load);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Supprimer";
+      remove.setAttribute("aria-label", `Supprimer ${item.title || "cette annonce"}`);
+      remove.addEventListener("click", () => {
+        chrome.storage.local.get({ drafts: [], currentDraft: null }, ({ drafts, currentDraft }) => {
+          const remaining = drafts.filter((draft) => draft.id !== item.id);
+          const updates = { drafts: remaining };
+          if (currentDraft?.id === item.id) updates.currentDraft = null;
+          chrome.storage.local.set(updates, renderHistory);
+        });
+      });
+      card.append(copy, load, remove);
       list.append(card);
     }
   });

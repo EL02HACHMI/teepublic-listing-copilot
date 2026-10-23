@@ -1,9 +1,10 @@
 (() => {
   const labelHints = {
-    title: ["title", "titre", "name", "nom"],
+    title: ["title", "titre"],
     description: ["description", "about", "à propos"],
     tags: ["tag", "keyword", "mot clé", "mot-clé"]
   };
+  const exclusions = ["user", "email", "account", "password", "username", "artist", "shop", "search"];
 
   function labelText(element) {
     const parts = [];
@@ -16,6 +17,7 @@
     if (element.getAttribute("aria-label")) parts.push(element.getAttribute("aria-label"));
     if (element.placeholder) parts.push(element.placeholder);
     if (element.name) parts.push(element.name);
+    if (element.id) parts.push(element.id);
     return parts.join(" ").toLowerCase();
   }
 
@@ -24,6 +26,7 @@
     const candidates = [...document.querySelectorAll("input:not([type=hidden]):not([type=submit]), textarea")];
     return candidates.find((element) => {
       const text = labelText(element);
+      if (exclusions.some((word) => text.includes(word))) return false;
       return hints.some((hint) => text.includes(hint));
     });
   }
