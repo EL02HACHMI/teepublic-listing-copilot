@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const fields = { title: $("#title"), description: $("#description"), tags: $("#tags"), idea: $("#design-idea") };
+const fields = { title: $("#title"), description: $("#description"), idea: $("#design-idea"), mainTag: $("#main-tag"), tags: $("#tags") };
 const status = $("#status");
 let imageData = "";
 let imageRatio = null;
@@ -20,6 +20,10 @@ function uniqueTags(value = fields.tags.value) {
   });
 }
 
+function completeTagList() {
+  return [fields.mainTag.value.trim(), ...rawTags()].filter(Boolean);
+}
+
 function normalizeText(value) {
   return value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
@@ -27,9 +31,9 @@ function normalizeText(value) {
 function updateCounts() {
   $("#title-count").textContent = `${fields.title.value.length} / 100`;
   $("#description-count").textContent = `${fields.description.value.length} / 500`;
-  const tags = uniqueTags();
-  $("#tag-count").textContent = `${tags.length} / 15`;
-  const mainTag = tags[0];
+  const total = completeTagList().length;
+  $("#tag-count").textContent = `${total} / 15 au total`;
+  const mainTag = fields.mainTag.value.trim() || uniqueTags()[0];
   $("#search-tags").href = mainTag ? `https://www.teepublic.com/search?q=${encodeURIComponent(mainTag)}` : "https://www.teepublic.com/search";
   auditTags();
 }
@@ -37,14 +41,18 @@ function updateCounts() {
 function auditTags() {
   const box = $("#tag-audit");
   box.replaceChildren();
-  const raw = rawTags();
-  const unique = uniqueTags();
-  const lower = raw.map((tag) => tag.toLocaleLowerCase());
+  const raw = completeTagList();
+  const unique = [...new Map(raw.map((tag) => [normalizeText(tag), tag])).values()];
+  const lower = raw.map((tag) => normalizeText(tag));
   const duplicateCount = lower.length - new Set(lower).size;
   const messages = [];
   if (duplicateCount) messages.push({ kind: "warning", text: `${duplicateCount} tag en double. Supprimez les répétitions.` });
-  if (unique.length > 15) messages.push({ kind: "warning", text: `${unique.length} tags saisis. Une liste plus courte peut éviter les répétitions inutiles.` });
+  if (raw.length > 0 && raw.length < 6) messages.push({ kind: "warning", text: "TeePublic recommande généralement 6 à 15 tags pertinents au total. N’ajoutez pas de tags si vous n’en avez plus de pertinents." });
+  if (raw.length > 15) messages.push({ kind: "warning", text: `${raw.length} tags saisis. La recommandation TeePublic est de 6 à 15 au total.` });
   if (unique.some((tag) => tag.split(/\s+/).length > 5)) messages.push({ kind: "warning", text: "Un tag est très long. Vérifiez qu’il correspond à une recherche utile." });
+  const wordSets = unique.map((tag) => normalizeText(tag).split(" ").filter(Boolean));
+  const redundantPair = wordSets.some((words, index) => wordSets.some((other, otherIndex) => index !== otherIndex && words.length <= other.length && words.every((word) => other.includes(word))));
+  if (redundantPair) messages.push({ kind: "warning", text: "Certains tags reprennent tous les mots d’un autre tag. Vérifiez qu’ils apportent chacun une recherche différente." });
   const concept = normalizeText(`${fields.idea.value} ${fields.title.value} ${fields.description.value}`);
   const unrelated = unique.filter((tag) => {
     const words = normalizeText(tag).split(" ").filter((word) => word.length > 2);
@@ -65,11 +73,11 @@ function analyzeProducts(width, height) {
   const ratioLabel = imageRatio > 1.25 ? "Format paysage" : imageRatio < 0.8 ? "Format portrait" : "Format carré";
   $("#ratio-label").textContent = ratioLabel;
   const picks = imageRatio > 1.25
-    ? ["T-shirt", "Sweat", "Tapisserie"]
+    ? ["T-shirt", "Sweat-shirt", "Tapisserie"]
     : imageRatio < 0.8
       ? ["Poster", "T-shirt", "Sweat à capuche"]
       : ["Sticker", "Coque de téléphone", "T-shirt"];
-  const all = ["T-shirt", "Sticker", "Poster", "Coque de téléphone", "Mug", "Sweat", "Tapisserie"];
+  const all = ["T-shirt", "Sticker", "Poster", "Coque de téléphone", "Mug", "Sweat-shirt", "Sweat à capuche", "Tapisserie"];
   const list = $("#product-list");
   list.replaceChildren();
   for (const name of all) {
@@ -81,14 +89,14 @@ function analyzeProducts(width, height) {
 }
 
 function inspectRisk() {
-  const haystack = normalizeText(`${fields.idea.value} ${fields.title.value} ${fields.description.value} ${fields.tags.value}`);
+  const haystack = normalizeText(`${fields.idea.value} ${fields.title.value} ${fields.description.value} ${fields.mainTag.value} ${fields.tags.value}`);
   const found = riskyTerms.filter((term) => haystack.includes(normalizeText(term)));
   $("#risk-box").hidden = found.length === 0;
   if (found.length) $("#risk-message").textContent = `Terme(s) de marque ou de franchise à vérifier : ${found.join(", ")}.`;
 }
 
 function listingFromForm() {
-  return { id: activeDraftId, title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), tags: uniqueTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
+  return { id: activeDraftId, title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), mainTag: fields.mainTag.value.trim(), tags: rawTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
 }
 
 function populate(listing) {
@@ -96,7 +104,9 @@ function populate(listing) {
   fields.title.value = listing.title || "";
   fields.description.value = listing.description || "";
   fields.idea.value = listing.idea || "";
-  fields.tags.value = (listing.tags || []).join(", ");
+  const storedTags = listing.tags || [];
+  fields.mainTag.value = listing.mainTag || storedTags[0] || "";
+  fields.tags.value = (listing.mainTag ? storedTags : storedTags.slice(1)).join(", ");
   imageData = listing.image || "";
   if (imageData) {
     $("#image-preview").src = imageData;
@@ -127,7 +137,7 @@ function resetImage() {
   $("#remove-image").hidden = true;
   $("#ratio-label").textContent = "Ajoutez une image";
   $("#product-list").replaceChildren();
-  for (const name of ["T-shirt", "Sticker", "Poster", "Coque de téléphone", "Mug", "Sweat", "Tapisserie"]) {
+  for (const name of ["T-shirt", "Sticker", "Poster", "Coque de téléphone", "Mug", "Sweat-shirt", "Sweat à capuche", "Tapisserie"]) {
     const chip = document.createElement("span");
     chip.className = "product-chip muted";
     chip.textContent = name;
@@ -137,7 +147,7 @@ function resetImage() {
 
 function saveDraft() {
   const listing = listingFromForm();
-  if (!listing.title && !listing.description && !listing.tags.length && !listing.image) {
+  if (!listing.title && !listing.description && !listing.mainTag && !listing.tags.length && !listing.image) {
     showStatus("Ajoutez des informations avant d’enregistrer.", true);
     return;
   }
@@ -178,7 +188,8 @@ function renderHistory() {
       const title = document.createElement("strong");
       title.textContent = item.title || "Annonce sans titre";
       const meta = document.createElement("span");
-      meta.textContent = `${(item.tags || []).length} tags · ${new Date(item.updatedAt).toLocaleDateString("fr-FR")}`;
+      const totalTags = (item.tags || []).length + (item.mainTag ? 1 : 0);
+      meta.textContent = `${totalTags} tags · ${new Date(item.updatedAt).toLocaleDateString("fr-FR")}`;
       copy.append(title, meta);
       const load = document.createElement("button");
       load.type = "button";
@@ -219,7 +230,7 @@ function exportCsv() {
       return;
     }
     const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-    const rows = [["Titre", "Description", "Sujet", "Tags", "Date de mise à jour"], ...drafts.map((item) => [item.title, item.description, item.idea, (item.tags || []).join(" | "), item.updatedAt])];
+    const rows = [["Titre", "Description", "Sujet", "Tag principal", "Tags complémentaires", "Date de mise à jour"], ...drafts.map((item) => [item.title, item.description, item.idea, item.mainTag || item.tags?.[0] || "", (item.mainTag ? item.tags || [] : item.tags?.slice(1) || []).join(" | "), item.updatedAt])];
     const csv = `\uFEFF${rows.map((row) => row.map(quote).join(",")).join("\r\n")}`;
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
@@ -238,19 +249,26 @@ function suggestTags() {
     return;
   }
   const phrases = [fields.idea.value.trim(), ...terms, ...terms.slice(0, 5).map((term) => `${term} art`), ...terms.slice(0, 4).map((term) => `${term} design`)];
-  const combined = [...new Set([...uniqueTags(), ...phrases.map((tag) => tag.toLocaleLowerCase())])].slice(0, 15);
-  fields.tags.value = combined.join(", ");
+  const suggestions = [...new Map(phrases.map((tag) => [normalizeText(tag), tag.trim()])).values()].filter(Boolean);
+  let mainTag = fields.mainTag.value.trim();
+  if (!mainTag) mainTag = suggestions.shift() || "";
+  const mainKey = normalizeText(mainTag);
+  const support = [...new Map([...rawTags(), ...suggestions].map((tag) => [normalizeText(tag), tag.trim()])).values()]
+    .filter((tag) => tag && normalizeText(tag) !== mainKey)
+    .slice(0, Math.max(0, 15 - (mainTag ? 1 : 0)));
+  fields.mainTag.value = mainTag;
+  fields.tags.value = support.join(", ");
   updateCounts();
   inspectRisk();
   showStatus("Idées ajoutées depuis votre description. Vérifiez chaque tag.");
 }
 
-$("#drop-zone").addEventListener("click", (event) => {
-  if (!event.target.closest("#remove-image")) $("#image-file").click();
-});
-$("#image-file").addEventListener("change", (event) => {
-  const file = event.target.files?.[0];
+function loadImageFile(file) {
   if (!file) return;
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    showStatus("Choisissez un fichier image PNG, JPEG ou WebP.", true);
+    return;
+  }
   if (file.size > 12 * 1024 * 1024) {
     showStatus("L’image dépasse la limite de 12 Mo.", true);
     return;
@@ -277,6 +295,33 @@ $("#image-file").addEventListener("change", (event) => {
     source.src = reader.result;
   };
   reader.readAsDataURL(file);
+}
+
+$("#drop-zone").addEventListener("click", (event) => {
+  if (event.target === $("#image-file") || event.target.closest("#remove-image")) return;
+  $("#image-file").click();
+});
+$("#drop-zone").addEventListener("keydown", (event) => {
+  if (event.target === $("#drop-zone") && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    $("#image-file").click();
+  }
+});
+$("#drop-zone").addEventListener("dragover", (event) => {
+  event.preventDefault();
+  $("#drop-zone").classList.add("dragging");
+});
+$("#drop-zone").addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget || !$("#drop-zone").contains(event.relatedTarget)) $("#drop-zone").classList.remove("dragging");
+});
+$("#drop-zone").addEventListener("drop", (event) => {
+  event.preventDefault();
+  $("#drop-zone").classList.remove("dragging");
+  loadImageFile(event.dataTransfer.files?.[0]);
+});
+$("#image-file").addEventListener("change", (event) => {
+  loadImageFile(event.target.files?.[0]);
+  event.target.value = "";
 });
 $("#remove-image").addEventListener("click", (event) => { event.stopPropagation(); resetImage(); });
 $("#suggest-tags").addEventListener("click", suggestTags);
@@ -291,7 +336,7 @@ $("#new-listing").addEventListener("click", () => {
 for (const field of Object.values(fields)) field.addEventListener("input", () => { updateCounts(); inspectRisk(); });
 $("#apply-listing").addEventListener("click", async () => {
   const listing = listingFromForm();
-  if (!listing.title && !listing.description && !listing.tags.length) {
+  if (!listing.title && !listing.description && !listing.mainTag && !listing.tags.length) {
     showStatus("Ajoutez au moins un titre, une description ou un tag.", true);
     return;
   }

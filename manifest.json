@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "TeePublic Listing Helper",
-  "version": "0.1.0",
+  "name": "TeePublic Listing Copilot",
+  "version": "0.2.0",
   "description": "Préparez vos titres, descriptions et tags TeePublic avant de publier.",
-  "permissions": ["activeTab", "storage", "scripting"],
+  "permissions": ["activeTab", "storage"],
   "host_permissions": ["https://www.teepublic.com/*", "https://teepublic.com/*"],
   "action": {
     "default_title": "TeePublic Listing Helper",
