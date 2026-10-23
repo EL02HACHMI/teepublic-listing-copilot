@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "TeePublic Listing Copilot",
-  "version": "0.2.0",
-  "description": "Préparez vos titres, descriptions et tags TeePublic avant de publier.",
+  "version": "0.3.0",
+  "description": "Analysez vos designs et préparez des annonces TeePublic optimisées avant publication.",
   "permissions": ["activeTab", "storage"],
-  "host_permissions": ["https://www.teepublic.com/*", "https://teepublic.com/*"],
+  "host_permissions": ["https://www.teepublic.com/*", "https://teepublic.com/*", "https://api.openai.com/*", "https://api.groq.com/*"],
   "action": {
     "default_title": "TeePublic Listing Helper",
     "default_popup": "popup.html"

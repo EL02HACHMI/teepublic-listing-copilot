@@ -22,9 +22,23 @@
           <button id="remove-image" class="remove-image" type="button" hidden aria-label="Retirer l’image">×</button>
         </div>
 
+        <details class="ai-settings" id="ai-settings">
+          <summary>Configurer l’analyse IA</summary>
+          <p class="hint">L’image sera envoyée au fournisseur choisi avec votre clé API. La clé reste dans le stockage local de Chrome. Consultez les tarifs et limites de votre fournisseur.</p>
+          <label for="ai-provider">Fournisseur d’IA</label>
+          <select id="ai-provider"><option value="groq">Groq (Qwen vision)</option><option value="openai">OpenAI</option></select>
+          <label for="api-key">Clé API</label>
+          <input id="api-key" type="password" autocomplete="off" placeholder="Collez votre clé API ici">
+          <div class="settings-actions"><button id="save-api-key" class="small-button" type="button">Enregistrer la clé</button><button id="clear-api-key" type="button">Effacer</button><a id="get-api-key" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Obtenir une clé ↗</a></div>
+          <label for="listing-language" class="language-label">Langue de l’annonce</label>
+          <select id="listing-language"><option value="English">Anglais (recommandé sur TeePublic)</option><option value="French">Français</option><option value="Spanish">Espagnol</option><option value="German">Allemand</option></select>
+        </details>
+
+        <button id="analyze-design" class="primary analyze-button" type="button">Analyser le design et rédiger l’annonce</button>
+
         <label for="design-idea">Sujet et éléments du design</label>
         <div class="inline-input"><input id="design-idea" placeholder="Ex. chat astronaute, lune, humour" autocomplete="off"><button id="suggest-tags" type="button" class="small-button">Idées de tags</button></div>
-        <p class="hint">Les idées sont générées à partir de votre texte, sans service IA ni envoi de données.</p>
+        <p class="hint">L’analyse IA remplit le sujet, le titre, la description SEO, le tag principal et les tags complémentaires. Les suggestions ne mesurent pas le volume de recherche.</p>
 
         <div class="field-heading"><label for="title">Titre</label><span id="title-count">0 / 100</span></div>
         <input id="title" maxlength="100" placeholder="Un titre clair pour votre design">
@@ -38,6 +52,7 @@
         <div class="field-heading"><label for="tags">Tags complémentaires</label><span id="tag-count">0 / 15 au total</span></div>
         <textarea id="tags" rows="3" placeholder="6 à 15 tags au total, séparés par des virgules"></textarea>
         <div id="tag-audit" class="audit" aria-live="polite"></div>
+        <p id="main-tag-reason" class="tag-reason" hidden></p>
 
         <section class="recommendations">
           <div class="section-head"><h2>Produits à considérer</h2><span id="ratio-label">Ajoutez une image</span></div>
@@ -66,6 +81,7 @@
       </section>
     </main>
     <script src="core.js"></script>
+    <script src="ai.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

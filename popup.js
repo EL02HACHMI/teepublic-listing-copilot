@@ -2,8 +2,11 @@ const $ = (selector) => document.querySelector(selector);
 const { normalizeText, parseTags, uniqueByNormalized, allTags, auditTags: inspectTags, recommendProducts, suggestTags: createTagSuggestions, upsertDraft, removeDraft, exportCsv: createCsv } = ListingCore;
 const fields = { title: $("#title"), description: $("#description"), idea: $("#design-idea"), mainTag: $("#main-tag"), tags: $("#tags") };
 const status = $("#status");
+const analyzeButton = $("#analyze-design");
 let imageData = "";
 let imageRatio = null;
+let aiKey = "";
+let aiProvider = "groq";
 let activeDraftId = crypto.randomUUID();
 const riskyTerms = ["disney", "pokemon", "pokémon", "marvel", "star wars", "harry potter", "nike", "adidas", "sanrio", "minecraft", "nintendo", "barbie"];
 
@@ -64,7 +67,7 @@ function inspectRisk() {
 }
 
 function listingFromForm() {
-  return { id: activeDraftId, title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), mainTag: fields.mainTag.value.trim(), tags: rawTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
+  return { id: activeDraftId, title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), mainTag: fields.mainTag.value.trim(), mainTagReason: $("#main-tag-reason").textContent, tags: rawTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
 }
 
 function populate(listing) {
@@ -75,6 +78,8 @@ function populate(listing) {
   const storedTags = listing.tags || [];
   fields.mainTag.value = listing.mainTag || storedTags[0] || "";
   fields.tags.value = (listing.mainTag ? storedTags : storedTags.slice(1)).join(", ");
+  $("#main-tag-reason").textContent = listing.mainTagReason || "";
+  $("#main-tag-reason").hidden = !listing.mainTagReason;
   imageData = listing.image || "";
   if (imageData) {
     $("#image-preview").src = imageData;
@@ -94,6 +99,26 @@ function populate(listing) {
 function showStatus(message, isError = false) {
   status.textContent = message;
   status.classList.toggle("error", isError);
+}
+
+function convertImageToPng(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onerror = () => reject(new Error("Impossible de préparer l’image pour l’analyse."));
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        reject(new Error("Impossible de préparer l’image pour l’analyse."));
+        return;
+      }
+      context.drawImage(image, 0, 0);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    image.src = dataUrl;
+  });
 }
 
 function resetImage() {
@@ -217,6 +242,43 @@ function suggestTags() {
   showStatus("Idées ajoutées depuis votre description. Vérifiez chaque tag.");
 }
 
+async function analyzeDesign() {
+  if (!imageData) {
+    showStatus("Ajoutez l’image du design avant de lancer l’analyse.", true);
+    return;
+  }
+  if (!aiKey) {
+    $("#ai-settings").open = true;
+    $("#api-key").focus();
+    showStatus("Ajoutez votre clé API OpenAI pour analyser l’image.", true);
+    return;
+  }
+  analyzeButton.disabled = true;
+  analyzeButton.textContent = "Analyse du visuel en cours…";
+  showStatus("Analyse du sujet, des mots-clés et de la description…");
+  try {
+    const analysisImage = aiProvider === "groq" ? await convertImageToPng(imageData) : imageData;
+    const result = await ListingAI.generateListing(analysisImage, aiKey, $("#listing-language").value, aiProvider);
+    fields.idea.value = result.idea;
+    fields.title.value = result.title;
+    fields.description.value = result.description;
+    fields.mainTag.value = result.mainTag;
+    fields.tags.value = result.tags.join(", ");
+    $("#main-tag-reason").textContent = result.mainTagReason;
+    $("#main-tag-reason").hidden = !result.mainTagReason;
+    updateCounts();
+    inspectRisk();
+    showStatus("Annonce proposée depuis le visuel. Relisez les tags et les droits avant de publier.");
+    const listing = listingFromForm();
+    chrome.storage.local.set({ currentDraft: { ...listing, image: "" } });
+  } catch (error) {
+    showStatus(error.message || "L’analyse a échoué. Vérifiez la configuration et réessayez.", true);
+  } finally {
+    analyzeButton.disabled = false;
+    analyzeButton.textContent = "Analyser le design et rédiger l’annonce";
+  }
+}
+
 function loadImageFile(file) {
   if (!file) return;
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -239,6 +301,8 @@ function loadImageFile(file) {
       canvas.height = Math.round(source.naturalHeight * scale);
       canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
       imageData = canvas.toDataURL("image/webp", 0.78);
+      $("#main-tag-reason").hidden = true;
+      $("#main-tag-reason").textContent = "";
       $("#image-preview").src = imageData;
       $("#image-preview").hidden = false;
       $("#upload-empty").hidden = true;
@@ -279,6 +343,36 @@ $("#image-file").addEventListener("change", (event) => {
 });
 $("#remove-image").addEventListener("click", (event) => { event.stopPropagation(); resetImage(); });
 $("#suggest-tags").addEventListener("click", suggestTags);
+analyzeButton.addEventListener("click", analyzeDesign);
+$("#save-api-key").addEventListener("click", () => {
+  const entered = $("#api-key").value.trim();
+  if (entered) aiKey = entered;
+  aiProvider = $("#ai-provider").value;
+  if (!aiKey) {
+    showStatus("Saisissez une clé API avant de l’enregistrer.", true);
+    return;
+  }
+  chrome.storage.local.set({ aiApiKey: aiKey, aiProvider, listingLanguage: $("#listing-language").value }, () => {
+    if (chrome.runtime.lastError) showStatus("Impossible d’enregistrer la configuration localement.", true);
+    else {
+      $("#api-key").value = "";
+      $("#api-key").placeholder = "Clé enregistrée sur cet appareil";
+      showStatus(`Clé ${aiProvider === "groq" ? "Groq" : "OpenAI"} enregistrée localement. Elle n’est jamais envoyée à TeePublic.`);
+    }
+  });
+});
+$("#clear-api-key").addEventListener("click", () => {
+  aiKey = "";
+  $("#api-key").value = "";
+  $("#api-key").placeholder = "sk-…";
+  chrome.storage.local.remove(["aiApiKey", "openaiApiKey"], () => showStatus("Clé API supprimée de cet appareil."));
+});
+$("#ai-provider").addEventListener("change", () => {
+  aiProvider = $("#ai-provider").value;
+  $("#get-api-key").href = aiProvider === "groq" ? "https://console.groq.com/keys" : "https://platform.openai.com/api-keys";
+  chrome.storage.local.set({ aiProvider });
+});
+$("#listing-language").addEventListener("change", () => chrome.storage.local.set({ listingLanguage: $("#listing-language").value }));
 $("#save-draft").addEventListener("click", saveDraft);
 $("#export-csv").addEventListener("click", exportCsv);
 $("#history-toggle").addEventListener("click", () => showView("history"));
@@ -313,7 +407,13 @@ $("#apply-listing").addEventListener("click", async () => {
   }
 });
 
-chrome.storage.local.get({ currentDraft: null, drafts: [] }, ({ currentDraft, drafts }) => {
+chrome.storage.local.get({ currentDraft: null, drafts: [], aiApiKey: "", openaiApiKey: "", aiProvider: "groq", listingLanguage: "English" }, ({ currentDraft, drafts, aiApiKey: savedKey, openaiApiKey, aiProvider: savedProvider, listingLanguage }) => {
+  aiKey = savedKey || openaiApiKey || "";
+  aiProvider = savedProvider || (openaiApiKey ? "openai" : "groq");
+  $("#ai-provider").value = aiProvider;
+  $("#get-api-key").href = aiProvider === "groq" ? "https://console.groq.com/keys" : "https://platform.openai.com/api-keys";
+  $("#listing-language").value = listingLanguage;
+  if (aiKey) $("#api-key").placeholder = "Clé enregistrée sur cet appareil";
   if (currentDraft) populate(drafts.find((item) => item.id === currentDraft.id) || currentDraft);
   else resetImage();
   updateCounts();
