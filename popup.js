@@ -3,6 +3,7 @@ const fields = { title: $("#title"), description: $("#description"), tags: $("#t
 const status = $("#status");
 let imageData = "";
 let imageRatio = null;
+let activeDraftId = crypto.randomUUID();
 const riskyTerms = ["disney", "pokemon", "pokémon", "marvel", "star wars", "harry potter", "nike", "adidas", "sanrio", "minecraft", "nintendo", "barbie"];
 
 function rawTags(value = fields.tags.value) {
@@ -87,10 +88,11 @@ function inspectRisk() {
 }
 
 function listingFromForm() {
-  return { id: crypto.randomUUID(), title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), tags: uniqueTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
+  return { id: activeDraftId, title: fields.title.value.trim(), description: fields.description.value.trim(), idea: fields.idea.value.trim(), tags: uniqueTags(), image: imageData, ratio: imageRatio, updatedAt: new Date().toISOString() };
 }
 
 function populate(listing) {
+  activeDraftId = listing.id || crypto.randomUUID();
   fields.title.value = listing.title || "";
   fields.description.value = listing.description || "";
   fields.idea.value = listing.idea || "";
@@ -281,7 +283,11 @@ $("#suggest-tags").addEventListener("click", suggestTags);
 $("#save-draft").addEventListener("click", saveDraft);
 $("#export-csv").addEventListener("click", exportCsv);
 $("#history-toggle").addEventListener("click", () => showView("history"));
-$("#new-listing").addEventListener("click", () => { populate({}); showView("editor"); });
+$("#new-listing").addEventListener("click", () => {
+  populate({});
+  chrome.storage.local.set({ currentDraft: null });
+  showView("editor");
+});
 for (const field of Object.values(fields)) field.addEventListener("input", () => { updateCounts(); inspectRisk(); });
 $("#apply-listing").addEventListener("click", async () => {
   const listing = listingFromForm();
