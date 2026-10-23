@@ -1,4 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
+const { normalizeText, parseTags, uniqueByNormalized, allTags, auditTags: inspectTags, recommendProducts, suggestTags: createTagSuggestions, upsertDraft, removeDraft, exportCsv: createCsv } = ListingCore;
 const fields = { title: $("#title"), description: $("#description"), idea: $("#design-idea"), mainTag: $("#main-tag"), tags: $("#tags") };
 const status = $("#status");
 let imageData = "";
@@ -7,25 +8,15 @@ let activeDraftId = crypto.randomUUID();
 const riskyTerms = ["disney", "pokemon", "pokémon", "marvel", "star wars", "harry potter", "nike", "adidas", "sanrio", "minecraft", "nintendo", "barbie"];
 
 function rawTags(value = fields.tags.value) {
-  return value.split(/[\n,]/).map((tag) => tag.trim()).filter(Boolean);
+  return parseTags(value);
 }
 
 function uniqueTags(value = fields.tags.value) {
-  const seen = new Set();
-  return rawTags(value).filter((tag) => {
-    const key = tag.toLocaleLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return uniqueByNormalized(parseTags(value));
 }
 
 function completeTagList() {
-  return [fields.mainTag.value.trim(), ...rawTags()].filter(Boolean);
-}
-
-function normalizeText(value) {
-  return value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return allTags(fields.mainTag.value, rawTags());
 }
 
 function updateCounts() {
@@ -41,25 +32,8 @@ function updateCounts() {
 function auditTags() {
   const box = $("#tag-audit");
   box.replaceChildren();
-  const raw = completeTagList();
-  const unique = [...new Map(raw.map((tag) => [normalizeText(tag), tag])).values()];
-  const lower = raw.map((tag) => normalizeText(tag));
-  const duplicateCount = lower.length - new Set(lower).size;
-  const messages = [];
-  if (duplicateCount) messages.push({ kind: "warning", text: `${duplicateCount} tag en double. Supprimez les répétitions.` });
-  if (raw.length > 0 && raw.length < 6) messages.push({ kind: "warning", text: "TeePublic recommande généralement 6 à 15 tags pertinents au total. N’ajoutez pas de tags si vous n’en avez plus de pertinents." });
-  if (raw.length > 15) messages.push({ kind: "warning", text: `${raw.length} tags saisis. La recommandation TeePublic est de 6 à 15 au total.` });
-  if (unique.some((tag) => tag.split(/\s+/).length > 5)) messages.push({ kind: "warning", text: "Un tag est très long. Vérifiez qu’il correspond à une recherche utile." });
-  const wordSets = unique.map((tag) => normalizeText(tag).split(" ").filter(Boolean));
-  const redundantPair = wordSets.some((words, index) => wordSets.some((other, otherIndex) => index !== otherIndex && words.length <= other.length && words.every((word) => other.includes(word))));
-  if (redundantPair) messages.push({ kind: "warning", text: "Certains tags reprennent tous les mots d’un autre tag. Vérifiez qu’ils apportent chacun une recherche différente." });
-  const concept = normalizeText(`${fields.idea.value} ${fields.title.value} ${fields.description.value}`);
-  const unrelated = unique.filter((tag) => {
-    const words = normalizeText(tag).split(" ").filter((word) => word.length > 2);
-    return words.length && concept && !words.some((word) => concept.includes(word));
-  });
-  if (concept && unrelated.length >= 4) messages.push({ kind: "warning", text: `Plusieurs tags semblent éloignés du sujet saisi : ${unrelated.slice(0, 3).join(", ")}.` });
-  if (!messages.length && unique.length) messages.push({ kind: "good", text: "Pas de répétition détectée. Vérifiez la pertinence de chaque tag." });
+  const concept = `${fields.idea.value} ${fields.title.value} ${fields.description.value}`;
+  const messages = inspectTags(fields.mainTag.value, rawTags(), concept);
   for (const item of messages) {
     const line = document.createElement("div");
     line.className = `audit-item ${item.kind === "good" ? "" : item.kind}`;
@@ -69,21 +43,15 @@ function auditTags() {
 }
 
 function analyzeProducts(width, height) {
-  imageRatio = width / height;
-  const ratioLabel = imageRatio > 1.25 ? "Format paysage" : imageRatio < 0.8 ? "Format portrait" : "Format carré";
-  $("#ratio-label").textContent = ratioLabel;
-  const picks = imageRatio > 1.25
-    ? ["T-shirt", "Sweat-shirt", "Tapisserie"]
-    : imageRatio < 0.8
-      ? ["Poster", "T-shirt", "Sweat à capuche"]
-      : ["Sticker", "Coque de téléphone", "T-shirt"];
-  const all = ["T-shirt", "Sticker", "Poster", "Coque de téléphone", "Mug", "Sweat-shirt", "Sweat à capuche", "Tapisserie"];
+  const recommendation = recommendProducts(width, height);
+  imageRatio = recommendation.ratio;
+  $("#ratio-label").textContent = recommendation.label;
   const list = $("#product-list");
   list.replaceChildren();
-  for (const name of all) {
+  for (const name of recommendation.products) {
     const chip = document.createElement("span");
-    chip.className = `product-chip ${picks.includes(name) ? "" : "muted"}`;
-    chip.textContent = `${picks.includes(name) ? "✓ " : ""}${name}`;
+    chip.className = `product-chip ${recommendation.picks.includes(name) ? "" : "muted"}`;
+    chip.textContent = `${recommendation.picks.includes(name) ? "✓ " : ""}${name}`;
     list.append(chip);
   }
 }
@@ -152,8 +120,7 @@ function saveDraft() {
     return;
   }
   chrome.storage.local.get({ drafts: [] }, ({ drafts }) => {
-    const rest = drafts.filter((item) => item.id !== listing.id && item.title !== listing.title);
-    const updated = [listing, ...rest].slice(0, 12);
+    const updated = upsertDraft(drafts, listing);
     const compactCurrent = { ...listing, image: "" };
     chrome.storage.local.set({ drafts: updated, currentDraft: compactCurrent }, () => {
       if (chrome.runtime.lastError) showStatus("Stockage Chrome plein. Exportez puis supprimez des brouillons.", true);
@@ -204,10 +171,7 @@ function renderHistory() {
       remove.setAttribute("aria-label", `Supprimer ${item.title || "cette annonce"}`);
       remove.addEventListener("click", () => {
         chrome.storage.local.get({ drafts: [], currentDraft: null }, ({ drafts, currentDraft }) => {
-          const remaining = drafts.filter((draft) => draft.id !== item.id);
-          const updates = { drafts: remaining };
-          if (currentDraft?.id === item.id) updates.currentDraft = null;
-          chrome.storage.local.set(updates, renderHistory);
+          chrome.storage.local.set(removeDraft(drafts, item.id, currentDraft), renderHistory);
         });
       });
       card.append(copy, load, remove);
@@ -229,35 +193,25 @@ function exportCsv() {
       showStatus("Aucun brouillon à exporter.", true);
       return;
     }
-    const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-    const rows = [["Titre", "Description", "Sujet", "Tag principal", "Tags complémentaires", "Date de mise à jour"], ...drafts.map((item) => [item.title, item.description, item.idea, item.mainTag || item.tags?.[0] || "", (item.mainTag ? item.tags || [] : item.tags?.slice(1) || []).join(" | "), item.updatedAt])];
-    const csv = `\uFEFF${rows.map((row) => row.map(quote).join(",")).join("\r\n")}`;
+    const csv = createCsv(drafts);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = "teepublic-listings.csv";
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showStatus("Historique exporté en CSV.");
   });
 }
 
 function suggestTags() {
-  const terms = normalizeText(fields.idea.value).split(" ").filter((word) => word.length > 2);
-  if (!terms.length) {
+  const suggestions = createTagSuggestions(fields.idea.value, fields.mainTag.value, rawTags());
+  if (!suggestions) {
     showStatus("Décrivez d’abord le sujet du design.", true);
     return;
   }
-  const phrases = [fields.idea.value.trim(), ...terms, ...terms.slice(0, 5).map((term) => `${term} art`), ...terms.slice(0, 4).map((term) => `${term} design`)];
-  const suggestions = [...new Map(phrases.map((tag) => [normalizeText(tag), tag.trim()])).values()].filter(Boolean);
-  let mainTag = fields.mainTag.value.trim();
-  if (!mainTag) mainTag = suggestions.shift() || "";
-  const mainKey = normalizeText(mainTag);
-  const support = [...new Map([...rawTags(), ...suggestions].map((tag) => [normalizeText(tag), tag.trim()])).values()]
-    .filter((tag) => tag && normalizeText(tag) !== mainKey)
-    .slice(0, Math.max(0, 15 - (mainTag ? 1 : 0)));
-  fields.mainTag.value = mainTag;
-  fields.tags.value = support.join(", ");
+  fields.mainTag.value = suggestions.mainTag;
+  fields.tags.value = suggestions.supportTags.join(", ");
   updateCounts();
   inspectRisk();
   showStatus("Idées ajoutées depuis votre description. Vérifiez chaque tag.");

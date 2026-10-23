@@ -2,12 +2,14 @@
 
 Extension Chrome Manifest V3 en français pour aider les vendeurs à préparer et relire leurs annonces TeePublic.
 
-## Installation
+## Build et installation
 
-1. Ouvrir `chrome://extensions` dans Chrome.
-2. Activer le mode développeur.
-3. Choisir **Charger l’extension non empaquetée**.
-4. Sélectionner le dossier de l’extension.
+Prérequis de développement : Node.js 18 ou ultérieur. L’extension elle-même ne demande aucun paquet npm externe.
+
+1. Exécuter `npm test` pour valider les fonctions cœur et le script de remplissage.
+2. Exécuter `npm run build` pour créer le dossier installable `dist/teepublic-listing-copilot`.
+3. Ouvrir `chrome://extensions` dans Chrome et activer le mode développeur.
+4. Choisir **Charger l’extension non empaquetée** et sélectionner `dist/teepublic-listing-copilot`.
 5. Ouvrir la page de création TeePublic, puis l’extension depuis la barre d’outils.
 
 ## Fonctions disponibles
@@ -19,6 +21,7 @@ Extension Chrome Manifest V3 en français pour aider les vendeurs à préparer e
 - Enregistrer jusqu’à 12 brouillons dans le stockage local de Chrome.
 - Exporter les annonces en CSV.
 - Remplir les champs de la page TeePublic lorsque les libellés peuvent être détectés.
+- Ouvrir la recherche TeePublic sur le tag principal pour vérifier les résultats manuellement.
 
 TeePublic distingue le tag principal des tags complémentaires. Son guide recommande 6 à 15 tags pertinents au total et déconseille les répétitions : [guide officiel de tagging](https://www.teepublic.com/blog/tagging-101). Copilot aide à relire ces choix, sans fournir de volume de recherche ni garantir le classement.
 
@@ -30,4 +33,4 @@ L’extension ne publie rien à votre place, ne demande pas votre mot de passe e
 
 ## Développement
 
-Le prototype est volontairement sans étape de build : `manifest.json`, `popup.html`, `popup.css`, `popup.js` et `content.js` sont chargés directement par Chrome.
+L’extension n’a aucune dépendance d’exécution ni d’étape de compilation complexe. `npm run build` copie les fichiers nécessaires dans un dossier propre, prêt à charger dans Chrome. Les tests utilisent le runner natif de Node.js.

@@ -1,0 +1,10 @@
+{
+  "name": "teepublic-listing-copilot",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Chrome extension MVP for preparing TeePublic listings",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test"
+  }
+}

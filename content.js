@@ -49,12 +49,7 @@
   }
 
   function applyListing(listing) {
-    const values = {
-      title: listing.title,
-      mainTag: listing.mainTag || listing.tags?.[0] || "",
-      description: listing.description,
-      tags: (listing.mainTag ? listing.tags || [] : listing.tags?.slice(1) || []).join(", ")
-    };
+    const values = ListingCore.listingFormValues(listing);
     const applied = [];
     const missing = [];
     for (const [kind, value] of Object.entries(values)) {
