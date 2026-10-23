@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "TeePublic Listing Helper",
+  "version": "0.1.0",
+  "description": "Préparez vos titres, descriptions et tags TeePublic avant de publier.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": ["https://www.teepublic.com/*", "https://teepublic.com/*"],
+  "action": {
+    "default_title": "TeePublic Listing Helper",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.teepublic.com/*", "https://teepublic.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
